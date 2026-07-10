@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Smart Dashboard - 防災対応版 v1.3.1</title>
+<style>
+:root {
+--bg-color: #000000;
+--panel-bg: rgba(30, 30, 30, 0.6);
+--panel-border: rgba(255, 255, 255, 0.08);
+--text-color: #ffffff;
+--text-muted: #999999;
+--accent-blue: #4da6ff;
+}
+
+body, html {
+margin: 0;
+padding: 0;
+width: 100vw;
+height: 100vh;
+background-color: var(--bg-color);
+color: var(--text-color);
+font-family: 'Helvetica Neue', Arial, 'Hiragino Kaku Gothic ProN', 'Hiragino Sans', Meiryo, sans-serif;
+overflow: hidden;
+}
+
+.dashboard {
+display: grid;
+grid-template-columns: 1fr 1fr;
+grid-template-rows: 1fr;
+gap: 30px;
+padding: 30px 40px;
+height: 100vh;
+box-sizing: border-box;
+background: radial-gradient(circle at center, #222 0%, #050505 100%);
+}
+
+/* ================= 左カラム (時計・天気) ================= */
+.left-col { display: flex; flex-direction: column; height: 100%; }
+.clock-section, .weather-section { flex: 1; display: flex; flex-direction: column; justify-content: center; }
+
+.date-display { font-size: 2.2rem; font-weight: bold; margin-bottom: 25px; color: #e0e0e0; }
+.clock-container { display: flex; align-items: center; gap: 12px; }
+.flip-unit { position: relative; width: 180px; height: 200px; background-color: transparent; font-size: 8.5rem; font-weight: bold; font-family: 'Helvetica Neue', Arial, sans-serif; box-shadow: 0 4px 15px rgba(0,0,0,0.6); border-radius: 16px; perspective: 1000px; }
+.flip-unit::after { content: ''; position: absolute; top: calc(50% - 1.5px); left: 0; width: 100%; height: 3px; background-color: rgba(0, 0, 0, 0.9); z-index: 20; }
+.flip-unit .top, .flip-unit .bottom, .flip-card-anim .card-top, .flip-card-anim .card-bottom { position: absolute; left: 0; width: 100%; height: 50%; overflow: hidden; text-align: center; background-color: #333; color: #f0f0f0; }
+.flip-unit .top, .flip-card-anim .card-top { top: 0; line-height: 200px; border-top-left-radius: 16px; border-top-right-radius: 16px; transform-origin: bottom; }
+.flip-unit .bottom, .flip-card-anim .card-bottom { bottom: 0; line-height: 0px; border-bottom-left-radius: 16px; border-bottom-right-radius: 16px; transform-origin: top; }
+.flip-card-anim { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 10; pointer-events: none; }
+.flip-card-anim .card-top { animation: flipTop 0.25s ease-in forwards; }
+.flip-card-anim .card-bottom { transform: rotateX(90deg); animation: flipBottom 0.25s ease-out 0.25s forwards; }
+@keyframes flipTop { 100% { transform: rotateX(-90deg); } }
+@keyframes flipBottom { 100% { transform: rotateX(0deg); } }
+.colon { font-size: 6.5rem; font-weight: bold; color: #777; margin-top: -20px; padding: 0 5px; }
+
+.weather-current { display: flex; align-items: flex-end; gap: 30px; margin-bottom: 25px; }
+.weather-main-info h3 { margin: 0 0 5px 0; font-size: 2.6rem; font-weight: normal; }
+.weather-sub-info { color: var(--text-color); font-size: 1.2rem; line-height: 1.6; }
+.weather-temp-large { font-size: 7rem; font-weight: bold; line-height: 0.8; }
+.weather-hourly { display: flex; justify-content: space-between; padding-top: 25px; border-top: 1px solid rgba(255,255,255,0.15); }
+.hourly-item { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 1.1rem; font-weight: bold; }
+.hourly-item .icon { font-size: 2rem; }
+.hourly-item .temp { font-size: 1.3rem; }
+.hourly-item .prob { color: var(--accent-blue); font-size: 1.1rem; }
+
+/* ================= 右カラム (地震・ニュース) ================= */
+.right-col { display: flex; flex-direction: column; gap: 20px; position: relative; }
+.panel { background: var(--panel-bg); border: 1px solid var(--panel-border); border-radius: 24px; padding: 25px 30px; backdrop-filter: blur(15px); -webkit-backdrop-filter: blur(15px); display: flex; flex-direction: column; }
+
+/* 共通ディバイダー（めちゃくちゃ細くて薄い灰色の線） /
+.divider {
+width: 100%;
+height: 1px;
+background-color: rgba(255, 255, 255, 0.1); / 10%の不透明度で極薄に */
+margin: 8px 0 15px 0;
+}
+
+/* --- 新しい地震情報パネル --- /
+.eq-panel { flex: 1; } / 1:1の比率に変更 */
+
+.new-eq-header-wrap {
+display: flex;
+justify-content: flex-end; /* 写真デザイン通り右寄せ */
+}
+.new-eq-header {
+font-size: 1.1rem;
+font-weight: bold;
+color: rgba(255,255,255,0.7);
+letter-spacing: 2px;
+}
+
+.new-eq-content {
+display: flex;
+align-items: center;
+gap: 30px;
+flex: 1;
+}
+
+/* 1:1比率に合わせてバッジサイズを微調整 */
+.new-shindo-badge {
+width: 130px;
+height: 140px;
+border-radius: 24px;
+display: flex;
+flex-direction: column;
+justify-content: center;
+align-items: center;
+box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+flex-shrink: 0;
+}
+.new-shindo-badge .badge-lbl {
+font-size: 1rem;
+font-weight: bold;
+margin-bottom: 3px;
+opacity: 0.9;
+}
+.new-shindo-badge .badge-val {
+font-size: 4.8rem;
+font-weight: bold;
+line-height: 1;
+}
+
+/* 右側の詳細リスト */
+.new-eq-details {
+flex: 1;
+display: flex;
+flex-direction: column;
+gap: 12px;
+}
+
+.eq-row { display: flex; align-items: center; }
+
+.eq-lbl {
+width: 110px;
+font-size: 0.9rem;
+color: var(--text-muted);
+line-height: 1.3;
+flex-shrink: 0;
+}
+.eq-lbl span {
+font-size: 0.75rem;
+color: rgba(255,255,255,0.4);
+}
+
+.eq-val {
+border-left: 2px solid rgba(255,255,255,0.15); /* ここも薄い線 */
+padding-left: 15px;
+font-size: 1.2rem;
+font-weight: bold;
+flex: 1;
+line-height: 1.4;
+}
+.eq-val.area-val { font-size: 1.05rem; color: #e0e0e0; }
+
+/* ================= 緊急地震速報(EEW)パネル ================= */
+.eew-panel { display: none; flex: 1; background: linear-gradient(135deg, #8b0000, #d30000); border: 2px solid #ff6666; box-shadow: 0 0 30px rgba(255, 0, 0, 0.4); }
+
+/* 1:1比率ではみ出さないよう余白やフォントを最適化 */
+.eew-header { background-color: #ffcc00; color: #cc0000; font-size: 1.6rem; font-weight: bold; text-align: center; padding: 8px; border-radius: 8px; margin-bottom: 12px; letter-spacing: 2px; }
+
+.eew-grid { display: flex; align-items: center; gap: 15px; margin-bottom: 10px; }
+.eew-shindo { border-radius: 12px; padding: 10px 20px; text-align: center; box-shadow: 0 4px 10px rgba(0,0,0,0.5); }
+.eew-shindo .label { font-size: 0.9rem; font-weight: bold; margin-bottom: 3px; }
+.eew-shindo .value { font-size: 3.5rem; font-weight: bold; line-height: 1; }
+
+.eew-meta { flex: 1; display: flex; flex-direction: column; gap: 8px; background: rgba(0, 0, 0, 0.3); padding: 12px 15px; border-radius: 12px; }
+.eew-meta-row { display: flex; font-size: 1.1rem; }
+.eew-meta-label { width: 120px; color: #ffcccc; font-size: 1rem; display: flex; align-items: center; }
+
+.eew-areas-container { background: rgba(0, 0, 0, 0.3); padding: 12px 15px; border-radius: 12px; flex: 1; overflow-y: auto; /* はみ出したらスクロール */ }
+.eew-areas-title { font-size: 1rem; color: #ffcccc; margin-bottom: 8px; font-weight: bold; }
+.eew-areas-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.eew-area-badge { background: #ffcc00; color: #000; padding: 4px 12px; border-radius: 6px; font-weight: bold; font-size: 1.1rem; }
+
+/* ニュース /
+.news-panel { flex: 1; position: relative; } / 1:1の比率に変更 */
+.news-panel .panel-header { font-size: 1.1rem; font-weight: bold; color: rgba(255,255,255,0.7); letter-spacing: 1px; }
+.news-container { flex: 1; display: flex; flex-direction: column; justify-content: center; transition: opacity 0.5s ease-in-out; }
+.news-title { font-size: 1.5rem; font-weight: bold; margin-bottom: 12px; line-height: 1.4; }
+.news-desc { color: var(--text-muted); font-size: 1.1rem; line-height: 1.6; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* テストボタン */
+.test-btn { position: absolute; bottom: 25px; right: 25px; padding: 10px 15px; background: rgba(255, 255, 255, 0.1); color: var(--text-muted); border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 8px; font-weight: bold; cursor: pointer; z-index: 100; }
+.test-btn:hover { background: rgba(255, 255, 255, 0.2); color: white; }
+</style>
+</head>
+<body>
+
+<div class="dashboard">
+<div class="left-col">
+<div class="clock-section">
+<div class="date-display" id="dateDisplay">--</div>
+<div class="clock-container">
+<div class="flip-unit" id="flip-hour"><div class="top">--</div><div class="bottom">--</div></div>
+<div class="colon">:</div>
+<div class="flip-unit" id="flip-min"><div class="top">--</div><div class="bottom">--</div></div>
+<div class="colon">:</div>
+<div class="flip-unit" id="flip-sec"><div class="top">--</div><div class="bottom">--</div></div>
+</div>
+</div>
+<div class="weather-section">
+<div class="weather-current">
+<div class="weather-main-info">
+<h3 id="currentWeatherDesc">--</h3>
+<div class="weather-sub-info">東京都葛飾区<br><span id="tempHighLow">↑--° ↓--°</span> ☂ <span id="currentPop">--%</span></div>
+</div>
+<div class="weather-temp-large" id="currentTemp">--°</div>
+</div>
+<div class="weather-hourly" id="hourlyWeather"></div>
+</div>
+</div>
+
+<div class="right-col">
+<div class="panel eq-panel" id="eqPanel">
+<div class="new-eq-header-wrap">
+<span class="new-eq-header">地震情報</span>
+</div>
+<div class="divider"></div>
+
+<div id="earthquakeContent" class="new-eq-content">
+情報を取得中...
+</div>
+</div>
+
+<div class="panel eew-panel" id="eewPanel">
+<div class="eew-header"><span>緊急地震速報（警報）</span></div>
+<div class="eew-grid">
+<div class="eew-shindo" id="eewShindoBox">
+<div class="label">予想最大震度</div>
+<div class="value" id="eewMaxScale">-</div>
+</div>
+<div class="eew-meta">
+<div class="eew-meta-row"><span class="eew-meta-label">震源地</span><strong id="eewEpicenter">-</strong></div>
+<div class="eew-meta-row"><span class="eew-meta-label">マグニチュード</span><strong>M <span id="eewMag">-</span></strong></div>
+<div class="eew-meta-row"><span class="eew-meta-label">深さ</span><strong id="eewDepth">-</strong></div>
+</div>
+</div>
+<div class="eew-areas-container">
+<div class="eew-areas-title">警報対象地域</div>
+<div class="eew-areas-list" id="eewAreas"></div>
+</div>
+</div>
+
+<div class="panel news-panel">
+<div class="panel-header">NHK NEWS</div>
+<div class="divider"></div>
+
+<div class="news-container" id="newsContainer">
+<div class="news-title" id="newsTitle">情報を取得中...</div>
+<div class="news-desc" id="newsDesc"></div>
+</div>
+</div>
+<button class="test-btn" onclick="simulateEEW()">EEWテスト</button>
+</div>
+</div>
+
+<script>
+let lastTickTime = Date.now();
+let currentEqId = null;
+
+// パタパタ時計 (0.2秒間隔)
+function updateFlipUnit(elementId, newValue) {
+const unit = document.getElementById(elementId);
+const top = unit.querySelector('.top');
+const bottom = unit.querySelector('.bottom');
+if (top.textContent === newValue) return;
+
+const flipCard = document.createElement('div');
+flipCard.className = 'flip-card-anim';
+const cardTop = document.createElement('div');
+cardTop.className = 'card-top';
+cardTop.textContent = top.textContent;
+const cardBottom = document.createElement('div');
+cardBottom.className = 'card-bottom';
+cardBottom.textContent = newValue;
+ flipCard.appendChild(cardTop);
+flipCard.appendChild(cardBottom);
+unit.appendChild(flipCard);
+top.textContent = newValue;
+setTimeout(() => { bottom.textContent = newValue; flipCard.remove(); }, 500);
+}
+
+function tick() {
+lastTickTime = Date.now();
+const now = new Date();
+const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+document.getElementById('dateDisplay').textContent = ${days[now.getDay()]}, ${months[now.getMonth()]} ${now.getDate()}`;
+updateFlipUnit('flip-hour', String(now.getHours()).padStart(2, '0'));
+updateFlipUnit('flip-min', String(now.getMinutes()).padStart(2, '0'));
+updateFlipUnit('flip-sec', String(now.getSeconds()).padStart(2, '0'));
+}
+tick();
+setInterval(tick, 200);
+setInterval(() => { if (Date.now() - lastTickTime > 70000) location.reload(); }, 30000);
+
+// 天気 (気象庁 jma_msm)
+const lat = 35.7438, lon = 139.8472;
+function parseWeatherCode(code) {
+if (code <= 1) return { icon: '☀️', text: '晴れ' };
+if (code <= 3) return { icon: '☁️', text: '曇り' };
+if (code <= 48) return { icon: '🌫️', text: '霧' };
+if (code <= 57) return { icon: '🌧️', text: '霧雨' };
+if (code <= 67) return { icon: '☔', text: '雨' };
+if (code <= 77) return { icon: '❄️', text: '雪' };
+if (code <= 82) return { icon: '🌦️', text: 'にわか雨' };
+if (code <= 86) return { icon: '🌨️', text: 'にわか雪' };
+return { icon: '⛈️', text: '雷雨' };
+}
+
+async function fetchWeather() {
+try {
+const url = https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&hourly=temperature_2m,precipitation_probability,weather_code&models=jma_msm&timezone=Asia%2FTokyo;
+const res = await fetch(url);
+const data = await res.json();
+
+const weather = parseWeatherCode(data.current?.weather_code || 0);
+document.getElementById('currentWeatherDesc').textContent = weather.text;
+document.getElementById('currentTemp').textContent = ``${Math.round(data.current?.temperature_2m || 0)}°; document.getElementById('tempHighLow').textContent =↑{Math.round(data.daily?.temperature_2m_min?.[0] || 0)}°; document.getElementById('currentPop').textContent =${data.daily?.precipitation_probability_max?.[0] || 0}%;
+
+const nowJST = new Date();
+const pad = n => String(n).padStart(2, '0');
+const localHourStr = ``${nowJST.getFullYear()}-{pad(nowJST.getDate())}T${pad(nowJST.getHours())}:00;
+
+let startIndex = data.hourly?.time?.findIndex(t => {
+if (t < localHourStr) return false;
+return parseInt(t.substring(11, 13), 10) % 3 === 0;
+});
+if (startIndex === -1 || startIndex === undefined) startIndex = 0;
+
+let hourlyHtml = '';
+let displayCount = 0;
+for (let i = startIndex; i < (data.hourly?.time?.length || 0) && displayCount < 6; i += 3) {
+const hour = parseInt(data.hourly.time[i].substring(11, 13), 10);
+const w = parseWeatherCode(data.hourly.weather_code?.[i] || 0);
+const temp = Math.round(data.hourly.temperature_2m?.[i] || 0);
+const prob = data.hourly.precipitation_probability?.[i] || 0;
+hourlyHtml += <div class="hourly-item"&gt;&lt;span&gt;${hour}時</span><span class="icon">{temp}°</span><span class="prob">${prob}%&lt;/span&gt;&lt;/div>;
+displayCount++;
+}
+document.getElementById('hourlyWeather').innerHTML = hourlyHtml;
+} catch (e) { console.error('天気エラー:', e); }
+}
+fetchWeather();
+setInterval(fetchWeather, 1000 * 60 * 30);
+
+// 地震情報 (デザイン版)
+function getShindoText(scale) {
+const map = { 10: '1', 20: '2', 30: '3', 40: '4', 45: '5弱', 50: '5強', 55: '6弱', 60: '6強', 70: '7' };
+return map[scale] || '?';
+}
+function getShindoColorStyle(scaleText) {
+switch (scaleText) {
+case '1': return { bg: 'rgb(70, 150, 255)', color: '#ffffff' };
+case '2': return { bg: 'rgb(30, 110, 230)', color: '#ffffff' };
+case '3': return { bg: 'rgb(0, 200, 200)', color: '#ffffff' };
+case '4': return { bg: 'rgb(250, 250, 100)', color: '#000000' };
+case '5弱': return { bg: 'rgb(255, 180, 0)', color: '#000000' };
+case '5強': return { bg: 'rgb(255, 120, 0)', color: '#ffffff' };
+case '6弱': return { bg: 'rgb(230, 0, 0)', color: '#ffffff' };
+case '6強': return { bg: 'rgb(160, 0, 0)', color: '#ffffff' };
+case '7': return { bg: 'rgb(150, 0, 150)', color: '#ffffff' };
+default: return { bg: 'rgb(100, 100, 100)', color: '#ffffff' };
+}
+}
+
+function renderEarthquakePanel(item) {
+try {
+currentEqId = item.id;
+const eq = item.earthquake;
+const formattedTime = eq.time ? eq.time.substring(0, 16).replace(/-/g, '/') : '時刻不明';
+const maxScale = getShindoText(eq.maxScale);
+const colors = getShindoColorStyle(maxScale);
+
+const epiName = eq.hypocenter?.name || '調査中（震度速報）';
+const mag = (eq.hypocenter?.magnitude !== -1 && eq.hypocenter?.magnitude !== undefined) ? 'M' + eq.hypocenter.magnitude : '不明';
+const dep = (eq.hypocenter?.depth !== -1 && eq.hypocenter?.depth !== undefined) ? eq.hypocenter.depth + 'km' : '不明';
+
+let areas = "情報なし";
+if (item.points && item.points.length > 0) {
+areas = item.points.map(p => p.addr).slice(0, 5).join(' ');
+}
+
+const html = &lt;div class="new-shindo-badge" style="background-color:${colors.bg}; color: {maxScale}</div>
+</div>
+<div class="new-eq-details">
+<div class="eq-row">
+<div class="eq-lbl">発生時刻<br><span>Date</span></div>
+<div class="eq-val">{epiName}</div>
+</div>
+<div class="eq-row">
+<div class="eq-lbl">規模/深さ<br><span>Mag/Depth</span></div>
+<div class="eq-val">{dep}</div>
+</div>
+<div class="eq-row">
+<div class="eq-lbl">最大震度を<br>観測した地域<br><span>Area</span></div>
+<div class="eq-val area-val">${areas}&lt;/div&gt; &lt;/div&gt; &lt;/div&gt;;
+document.getElementById('earthquakeContent').innerHTML = html;
+} catch (error) {
+console.error("地震パネル描画エラー:", error, item);
+}
+}
+
+let eewTimer = null;
+function handleEEW(data) {
+if (!data.areas || !data.earthquake) return;
+let maxScaleNum = 0;
+data.areas.forEach(area => {
+if (area.scaleTo > maxScaleNum) maxScaleNum = area.scaleTo;
+if (area.scaleFrom > maxScaleNum) maxScaleNum = area.scaleFrom;
+});
+
+if (maxScaleNum >= 45) {
+const scaleText = getShindoText(maxScaleNum);
+const colors = getShindoColorStyle(scaleText);
+const mag = (data.earthquake.hypocenter?.magnitude !== -1 && data.earthquake.hypocenter?.magnitude !== undefined) ? data.earthquake.hypocenter.magnitude : '-';
+const depth = (data.earthquake.hypocenter?.depth !== -1 && data.earthquake.hypocenter?.depth !== undefined) ? data.earthquake.hypocenter.depth + 'km' : '不明';
+const epicenter = data.earthquake.hypocenter?.name || '調査中';
+
+const prefs = [...new Set(data.areas.map(a => a.pref))];
+const formatPref = (p) => p === '北海道' ? p : p.replace(/(都|府|県)$/, ''); const areasHtml = prefs.map(pref =&gt;<span class="eew-area-badge">${formatPref(pref)}&lt;/span>).join('');
+
+document.getElementById('eewMaxScale').textContent = scaleText;
+document.getElementById('eewEpicenter').textContent = epicenter;
+document.getElementById('eewMag').textContent = mag;
+document.getElementById('eewDepth').textContent = depth;
+document.getElementById('eewAreas').innerHTML = areasHtml;
+
+const shindoBox = document.getElementById('eewShindoBox');
+shindoBox.style.backgroundColor = colors.bg;
+shindoBox.style.color = colors.color;
+
+document.getElementById('eqPanel').style.display = 'none';
+document.getElementById('eewPanel').style.display = 'flex';
+
+if (eewTimer) clearTimeout(eewTimer);
+eewTimer = setTimeout(() => {
+document.getElementById('eewPanel').style.display = 'none';
+document.getElementById('eqPanel').style.display = 'flex';
+}, 180000);
+}
+}
+
+function simulateEEW() {
+handleEEW({
+code: 556,
+earthquake: { hypocenter: { name: "千葉県北西部", magnitude: 7.3, depth: 80 } },
+areas: [
+{ pref: "東京都", name: "東京23区", scaleFrom: 60, scaleTo: 60 },
+{ pref: "千葉県", name: "千葉県北西部", scaleFrom: 60, scaleTo: 60 },
+{ pref: "埼玉県", name: "埼玉県南部", scaleFrom: 50, scaleTo: 55 },
+{ pref: "神奈川県", name: "神奈川県東部", scaleFrom: 45, scaleTo: 45 },
+{ pref: "茨城県", name: "茨城県南部", scaleFrom: 45, scaleTo: 45 },
+{ pref: "群馬県", name: "群馬県南部", scaleFrom: 40, scaleTo: 45 },
+{ pref: "栃木県", name: "栃木県南部", scaleFrom: 40, scaleTo: 45 }
+ ]
+});
+}
+
+// --- 通信制御 ---
+let ws;
+let backoffDelay = 10000;
+const MAX_BACKOFF = 300000;
+
+function connectWebSocket() {
+ws = new WebSocket('wss://api.p2pquake.net/v2/ws');
+ws.onopen = () => { console.log("WS接続成功"); backoffDelay = 10000; };
+ws.onmessage = (e) => {
+const data = JSON.parse(e.data);
+if (data.code === 551) {
+renderEarthquakePanel(data);
+} else if (data.code === 556) {
+handleEEW(data);
+}
+};
+ws.onclose = () => {
+setTimeout(connectWebSocket, backoffDelay);
+backoffDelay = Math.min(backoffDelay * 2, MAX_BACKOFF);
+};
+ws.onerror = (err) => { ws.close(); };
+}
+
+async function fetchBackupEarthquake() {
+try {
+const res = await fetch('https://api.p2pquake.net/v2/history?codes=551&limit=1');
+const data = await res.json();
+if(data && data.length > 0) {
+if (data[0].id !== currentEqId) {
+renderEarthquakePanel(data[0]);
+}
+}
+} catch (e) {
+console.error("HTTPバックアップ取得エラー");
+}
+}
+
+fetchBackupEarthquake();
+connectWebSocket();
+setInterval(fetchBackupEarthquake, 60000);
+
+// ニュース
+let newsItems = [], currentNewsIndex = 0, newsSlideInterval = null;
+async function fetchNews() {
+try {
+const res = await fetch(https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent('https://www.nhk.or.jp/rss/news/cat0.xml')}`);
+const data = await res.json();
+if(data.status === 'ok' && data.items.length > 0) {
+newsItems = data.items;
+currentNewsIndex = 0;
+displayCurrentNews();
+if (newsSlideInterval) clearInterval(newsSlideInterval);
+newsSlideInterval = setInterval(() => {
+if (newsItems.length === 0) return;
+const container = document.getElementById('newsContainer');
+container.style.opacity = 0;
+setTimeout(() => {
+currentNewsIndex = (currentNewsIndex + 1) % newsItems.length;
+displayCurrentNews();
+container.style.opacity = 1;
+}, 500);
+}, 8000);
+}
+} catch (e) {}
+}
+function displayCurrentNews() {
+const item = newsItems[currentNewsIndex];
+if (!item) return;
+const tmp = document.createElement('div');
+tmp.innerHTML = item.description;
+document.getElementById('newsTitle').textContent = item.title;
+document.getElementById('newsDesc').textContent = tmp.textContent || tmp.innerText || "";
+}
+fetchNews();
+setInterval(fetchNews, 15 * 60 * 1000);
+</script>
+</body>
+</html>
